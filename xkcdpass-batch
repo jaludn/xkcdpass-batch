@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Generate a batch of six-word passphrases with one randomly positioned digit.
+# Usage: xkcdpass-batch [COUNT]
+# Requires Bash, xkcdpass on PATH, and Python 3.6+ (for secrets).
+
+# Stop on failed commands, unset variables, and failures within pipelines.
+set -euo pipefail
+
+# Accept an optional batch size; generate ten passphrases by default.
+COUNT="${1:-10}"
+
+# Generate and print one independent passphrase per iteration.
+for ((i=1; i<=COUNT; i++)); do
+    # Delegate word selection and randomized letter case to xkcdpass.
+    # Use alphabetic words so hyphens only ever separate elements.
+    password="$(
+        xkcdpass \
+            -n 6 \
+            -d '-' \
+            --valid-chars '[a-z]' \
+            --case random
+    )"
+
+    # Pass the generated text as data in the Python process environment.
+    # The quoted heredoc keeps Bash from expanding the Python source.
+    PASSWORD="$password" python3 <<'PY'
+import os
+import secrets
+
+# Recover the passphrase and split it into its existing word elements.
+password = os.environ["PASSWORD"]
+parts = password.split("-")
+
+# Choose a single digit, 0 through 9, using cryptographic randomness.
+digit = str(secrets.randbelow(10))
+
+# Choose uniformly among the six positions AFTER a word.
+# The digit can appear between words or after the final word, never first.
+pos = secrets.randbelow(len(parts)) + 1
+parts.insert(pos, digit)
+
+# Rejoin all seven elements and print one complete passphrase per line.
+print("-".join(parts))
+PY
+
+done
